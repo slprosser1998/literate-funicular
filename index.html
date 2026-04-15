@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Complexity to Clarity</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0d1720;
+      font-family: Georgia, 'Times New Roman', serif;
+      min-height: 100vh;
+    }
+
+    /* ── Header ───────────────────────────────────────────── */
+    header {
+      position: relative;
+      width: 100%;
+      height: 340px;
+      overflow: hidden;
+      cursor: none;
+      user-select: none;
+    }
+
+    /* Mirror backing — cool silver tones */
+    .mirror-bg {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        155deg,
+        #8ba8bc 0%,
+        #c0d4e0 10%,
+        #9ab4c3 22%,
+        #d2e2ec 38%,
+        #aec5d2 52%,
+        #ccdce8 67%,
+        #97b3c2 80%,
+        #bdd0dd 100%
+      );
+    }
+
+    /* Diagonal light streak — the "reflection" */
+    .mirror-bg::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(
+        108deg,
+        transparent 22%,
+        rgba(255,255,255,0.08) 38%,
+        rgba(255,255,255,0.32) 50%,
+        rgba(255,255,255,0.07) 62%,
+        transparent 78%
+      );
+    }
+
+    /* Text hidden beneath the fog */
+    .tagline {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(1.7rem, 4.2vw, 3.4rem);
+      font-style: italic;
+      font-weight: 400;
+      letter-spacing: 0.1em;
+      color: #1b2c38;
+      text-shadow:
+        0 1px 3px rgba(255,255,255,0.65),
+        0 -1px 2px rgba(0,0,0,0.10);
+      pointer-events: none;
+    }
+
+    /* Fog canvas sits on top */
+    #fog {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    /* Bottom fade into page */
+    header::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 60px;
+      background: linear-gradient(to bottom, transparent, #0d1720);
+      pointer-events: none;
+    }
+
+    /* ── Custom cursor ────────────────────────────────────── */
+    #cursor {
+      position: fixed;
+      pointer-events: none;
+      display: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      transition: opacity 0.15s;
+    }
+
+    /* ── Page body ────────────────────────────────────────── */
+    .page-content {
+      padding: 3rem 2rem 4rem;
+      text-align: center;
+      color: #4a6070;
+      font-style: italic;
+      font-size: 1rem;
+      letter-spacing: 0.06em;
+    }
+  </style>
+</head>
+<body>
+
+<header id="header">
+  <div class="mirror-bg"></div>
+  <div class="tagline">complexity to clarity</div>
+  <canvas id="fog"></canvas>
+</header>
+
+<!-- Circular wiper cursor -->
+<svg id="cursor" width="76" height="76" viewBox="0 0 76 76">
+  <circle cx="38" cy="38" r="34"
+    fill="none"
+    stroke="rgba(255,255,255,0.5)"
+    stroke-width="1.5"
+    stroke-dasharray="6 4"/>
+  <!-- cross-hairs -->
+  <line x1="38" y1="22" x2="38" y2="54" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+  <line x1="22" y1="38" x2="54" y2="38" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>
+  <!-- centre dot -->
+  <circle cx="38" cy="38" r="2.5" fill="rgba(255,255,255,0.55)"/>
+</svg>
+
+<div class="page-content">move your cursor over the mirror</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const header = document.getElementById('header');
+  const canvas = document.getElementById('fog');
+  const ctx    = canvas.getContext('2d');
+  const cursor = document.getElementById('cursor');
+
+  let W = 0, H = 0;
+  let fogCache  = null;   // offscreen canvas of the pristine fog
+  let rafId     = null;
+  let refogging = false;
+
+  /* ── Initial setup / resize ──────────────────────────── */
+  function resize() {
+    W = canvas.width  = header.offsetWidth;
+    H = canvas.height = header.offsetHeight;
+    buildFog();
+  }
+
+  /* ── Render the condensation into an off-screen canvas ── */
+  function buildFog() {
+    fogCache        = document.createElement('canvas');
+    fogCache.width  = W;
+    fogCache.height = H;
+    const fc = fogCache.getContext('2d');
+
+    /* 1 ─ Dense, slightly uneven base */
+    const base = fc.createLinearGradient(0, 0, W, H);
+    base.addColorStop(0,    'rgba(188, 212, 227, 0.97)');
+    base.addColorStop(0.45, 'rgba(174, 200, 218, 0.96)');
+    base.addColorStop(1,    'rgba(162, 190, 210, 0.98)');
+    fc.fillStyle = base;
+    fc.fillRect(0, 0, W, H);
+
+    /* 2 ─ Soft fog blobs (thicker in some areas) */
+    for (let i = 0; i < 28; i++) {
+      const bx = Math.random() * W;
+      const by = Math.random() * H;
+      const br = 70 + Math.random() * 160;
+      const g  = fc.createRadialGradient(bx, by, 0, bx, by, br);
+      g.addColorStop(0, `rgba(218,236,248,${0.07 + Math.random() * 0.15})`);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      fc.fillStyle = g;
+      fc.fillRect(0, 0, W, H);
+    }
+
+    /* 3 ─ Water droplets */
+    const dropCount = Math.max(120, Math.floor(W * H / 2800));
+    for (let i = 0; i < dropCount; i++) {
+      paintDrop(fc,
+        Math.random() * W,
+        Math.random() * H,
+        1.5 + Math.random() * 7.5
+      );
+    }
+
+    /* 4 ─ Trickle streaks with droplets at the bottom */
+    const streakCount = Math.max(12, Math.floor(W / 55));
+    for (let i = 0; i < streakCount; i++) {
+      paintStreak(fc);
+    }
+
+    /* Copy to the visible canvas */
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(fogCache, 0, 0);
+  }
+
+  /* ── Draw a single condensation droplet ─────────────── */
+  function paintDrop(fc, x, y, r) {
+    const scaleY = 0.88 + Math.random() * 0.55;
+    const ry     = r * scaleY;
+
+    fc.save();
+    fc.globalAlpha = 0.12 + Math.random() * 0.28;
+
+    /* Body */
+    fc.beginPath();
+    fc.ellipse(x, y, r, ry, 0, 0, Math.PI * 2);
+    const g = fc.createRadialGradient(
+      x - r * 0.25, y - ry * 0.3, 0,
+      x, y, Math.max(r, ry)
+    );
+    g.addColorStop(0,   'rgba(242,252,255,0.95)');
+    g.addColorStop(0.5, 'rgba(200,225,242,0.48)');
+    g.addColorStop(1,   'rgba(155,195,220,0.04)');
+    fc.fillStyle = g;
+    fc.fill();
+
+    /* Specular highlight */
+    if (r > 2.8) {
+      fc.globalAlpha = 0.55 + Math.random() * 0.3;
+      fc.beginPath();
+      fc.ellipse(
+        x - r * 0.28, y - ry * 0.3,
+        r * 0.22, r * 0.16,
+        -0.5, 0, Math.PI * 2
+      );
+      fc.fillStyle = 'rgba(255,255,255,0.88)';
+      fc.fill();
+    }
+
+    fc.restore();
+  }
+
+  /* ── Draw a water trickle ────────────────────────────── */
+  function paintStreak(fc) {
+    const sx  = Math.random() * W;
+    const sy  = Math.random() * H * 0.62;
+    const len = 35 + Math.random() * 100;
+
+    fc.save();
+    fc.globalAlpha  = 0.07 + Math.random() * 0.11;
+    fc.strokeStyle  = 'rgba(235,248,255,0.9)';
+    fc.lineWidth    = 0.4 + Math.random() * 1.6;
+    fc.lineCap      = 'round';
+
+    const c1x = sx + (Math.random() * 14 - 7);
+    const c1y = sy + len * 0.33;
+    const c2x = sx + (Math.random() * 10 - 5);
+    const c2y = sy + len * 0.68;
+    const ex  = sx + (Math.random() * 8  - 4);
+    const ey  = sy + len;
+
+    fc.beginPath();
+    fc.moveTo(sx, sy);
+    fc.bezierCurveTo(c1x, c1y, c2x, c2y, ex, ey);
+    fc.stroke();
+    fc.restore();
+
+    /* Droplet where the trickle ends */
+    paintDrop(fc, ex, ey + 2, 2 + Math.random() * 3.5);
+  }
+
+  /* ── Erase fog under the cursor ──────────────────────── */
+  function wipe(x, y) {
+    const HARD = 44;   // fully-clear inner radius
+    const SOFT = 58;   // feathered outer radius
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-out';
+
+    /* Hard centre */
+    ctx.beginPath();
+    ctx.arc(x, y, HARD, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0,0,0,1)';
+    ctx.fill();
+
+    /* Soft fringe */
+    const g = ctx.createRadialGradient(x, y, HARD, x, y, SOFT);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.beginPath();
+    ctx.arc(x, y, SOFT, 0, Math.PI * 2);
+    ctx.fillStyle = g;
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  /* ── Fog slowly creeps back when mouse leaves ─────────── */
+  function startRefog() {
+    if (rafId) cancelAnimationFrame(rafId);
+    refogging = true;
+
+    let frame = 0;
+    const FRAMES = 90; // ~1.5 s at 60 fps
+
+    function step() {
+      /* Incrementally paint fog back over the cleared areas */
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.032;
+      ctx.drawImage(fogCache, 0, 0);
+      ctx.restore();
+
+      frame++;
+      if (frame < FRAMES) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        /* Snap to fully fogged to avoid rounding residue */
+        ctx.clearRect(0, 0, W, H);
+        ctx.drawImage(fogCache, 0, 0);
+        refogging = false;
+        rafId = null;
+      }
+    }
+
+    rafId = requestAnimationFrame(step);
+  }
+
+  /* ── Event wiring ────────────────────────────────────── */
+  header.addEventListener('mousemove', (e) => {
+    /* Interrupt any active re-fog */
+    if (refogging) {
+      refogging = false;
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+    }
+
+    const rect = header.getBoundingClientRect();
+    const x    = e.clientX - rect.left;
+    const y    = e.clientY - rect.top;
+
+    /* Move custom cursor */
+    cursor.style.display = 'block';
+    cursor.style.left    = e.clientX + 'px';
+    cursor.style.top     = e.clientY  + 'px';
+
+    wipe(x, y);
+  });
+
+  header.addEventListener('mouseleave', () => {
+    cursor.style.display = 'none';
+    startRefog();
+  });
+
+  window.addEventListener('resize', resize);
+  resize();
+})();
+</script>
+</body>
+</html>
